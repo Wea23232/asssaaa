@@ -1,4 +1,4 @@
-const C='spotmap-v8';
+const C='spotmap-v9';
 const L='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.';
 const FILES=['./','index.html','manifest.webmanifest','icon-192.png',L+'js',L+'css'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
