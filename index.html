@@ -77,6 +77,11 @@ dialog.closing{transform:translateY(100%);opacity:0;transition:transform .22s ea
 #map.turned{transition:transform .25s linear}.driving .leaflet-marker-icon:has(.me){transition:transform .9s linear}
 .opt{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;margin-bottom:6px}.opt[aria-pressed=true]{border:2px solid var(--c)}.opt small{display:block;color:var(--mu)}
 .done{text-align:center;padding:30px 0 8px}.done h2{font-size:38px;margin-bottom:8px}.done .i{width:64px;height:64px;color:var(--c)}
+.pick{display:flex;flex-wrap:wrap;gap:6px}.pick button{display:flex;gap:6px;align-items:center;padding:0 12px;border-radius:99px}.pick [aria-pressed=true]{background:var(--p);color:#0d0a14;font-weight:800}
+.shot{border:2px dashed var(--p);border-radius:18px;padding:12px;text-align:center}.shot .row label{margin:8px 0 0;background:var(--p);color:#0d0a14;border-radius:14px;padding:12px;font-weight:800;cursor:pointer}.shot input{display:none}
+.thumbs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.thumbs>div{position:relative}.thumbs img,.thumbs video{width:100%;height:150px;object-fit:cover;border-radius:12px}.thumbs button{position:absolute;top:4px;right:4px;width:44px;padding:0;border-radius:50%}
+.x{position:sticky;float:right;top:0;margin:-8px -4px 0 8px}#sx{position:absolute;right:10px;top:8px;width:44px;border-radius:50%;padding:0;z-index:2}
+#map.turned{transition:transform .8s ease-out}
 </style></head><body>
 <header><div class="bar"><img src="icon-192.png" alt="SPOTMAP"><input id="q" placeholder="Buscar lugar o dirección" aria-label="Buscar" enterkeyhint="search"></div><div id="sug" hidden></div><div id="chips"></div></header>
 <div id="map"></div>
@@ -93,7 +98,7 @@ dialog.closing{transform:translateY(100%);opacity:0;transition:transform .22s ea
 <div id="hint" hidden>Toca <b>Agregar</b> para guardar tu primer spot.</div>
 <button id="bStyle" class="fab" aria-label="Mapa claro u oscuro"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 1110 4a6 6 0 0010 10z"/></svg></button>
 <button class="fab" id="bGps" aria-label="Ubicarme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M12 8a4 4 0 100 8 4 4 0 000-8"/></svg></button>
-<section id="sheet" data-p="0" aria-label="Spots"><button id="grab" aria-label="Cambiar tamaño del panel"></button><div id="list"></div></section>
+<section id="sheet" data-p="0" aria-label="Spots"><button id="grab" aria-label="Cambiar tamaño del panel"></button><button id="sx" aria-label="Cerrar">✕</button><div id="list"></div></section>
 <nav><button id="bMap" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg>Mapa</button><button id="bList"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM16 8l-2 6-6 2 2-6z"/></svg>Explorar</button><button id="bAdd" class="main"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Agregar</button><button id="bLog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h13v16H5zM9 4v16"/></svg>Bitácora</button><button id="bCar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-8 15-8 16 0"/></svg>Perfil</button></nav>
 <dialog id="dlg"></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -103,7 +108,7 @@ dialog.closing{transform:translateY(100%);opacity:0;transition:transform .22s ea
 <script>
 const CATS={'Para tomar':'#f2a93b','Carretear':'#e0559a','Pasar el rato':'#5bbf8a','Fumar':'#a7a9ac','Discretos':'#8e6fd8','Miradores':'#4db6e5','Motos':'#ef6351','Autos':'#d9d04a','Comida':'#ff8c42','Fotos':'#57d1c9','Especiales':'#ff6b8b','Otros':'#7d93a8'};
 const ICON=Object.fromEntries(Object.entries({"Todas": "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", "Para tomar": "M7 8h9v12H7zM16 10h3v6h-3M8 4h7v4", "Carretear": "M4 4h16l-8 9zM12 13v7M8 20h8", "Pasar el rato": "M5 11V7h14v4M3 11h18v6H3zM6 17v3M18 17v3", "Fumar": "M3 15h14v4H3zM20 15v4M16 11c0-4 4-2 4-7", "Discretos": "M6 11h12v9H6zM9 11V7a3 3 0 016 0v4", "Miradores": "M2 20L9 7l4 7 3-4 6 10z", "Motos": "M5 20a3 3 0 100-6 3 3 0 000 6zM19 20a3 3 0 100-6 3 3 0 000 6zM5 17l5-6h5l4 6M13 7h3l1 4", "Autos": "M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v3M17 16v3", "Comida": "M7 3v18M4 3v5a3 3 0 006 0V3M17 21V3c-3 2-3 9 0 10", "Fotos": "M3 8h4l2-3h6l2 3h4v11H3zM12 16a3 3 0 100-6 3 3 0 000 6z", "Especiales": "M12 3l3 6 6 1-4.500 4 1 6-5.500-3-5.500 3 1-6L3 10l6-1z", "Otros": "M12 22s7-6.500 7-12a7 7 0 10-14 0c0 5.500 7 12 7 12z"}).map(([k,d])=>[k,`<svg class="i" viewBox="0 0 24 24"><path d="${d}"/></svg>`]));
-const KEY='spotmap';
+const KEY='spotmap',catsOf=s=>s.cats?.length?s.cats:[s.cat];
 let db={spots:[],cars:[],logs:[]},ok=true,here=null,line=null,cat='Todas';
 try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){ok=false;alert('No se pudieron leer tus datos. No se guardarán cambios.')}
 const save=()=>{if(!ok)return false;try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){alert('No se pudo guardar (memoria llena). Exporta un respaldo o usa menos fotos.');return false}};
@@ -119,7 +124,7 @@ function paint(){if(base)base.remove();try{base=L.maplibreGL({style:'https://til
 paint();
 $('#bStyle').onclick=()=>{dark=!dark;try{localStorage.setItem('spotmap-dark',dark?'1':'0')}catch{}paint()};
 const pins=(L.markerClusterGroup?L.markerClusterGroup({showCoverageOnHover:false}):L.layerGroup()).addTo(map);let me;
-function draw(){pins.clearLayers();db.spots.filter(s=>cat==='Todas'||s.cat===cat).forEach(s=>L.marker([s.lat,s.lng],{icon:L.divIcon({className:'',iconSize:[36,36],iconAnchor:[18,43],html:`<div class="pin" style="background:${CATS[s.cat]||'#7d93a8'}"><b>${ICON[s.cat]||ICON.Otros}</b></div>`})}).on('click',()=>ficha(s.id)).addTo(pins))}
+function draw(){pins.clearLayers();db.spots.filter(s=>cat==='Todas'||catsOf(s).includes(cat)).forEach(s=>L.marker([s.lat,s.lng],{icon:L.divIcon({className:'',iconSize:[36,36],iconAnchor:[18,43],html:`<div class="pin" style="background:${CATS[s.cat]||'#7d93a8'}"><b>${ICON[s.cat]||ICON.Otros}</b></div>`})}).on('click',()=>ficha(s.id)).addTo(pins))}
 function chips(){$('#chips').innerHTML=['Todas',...Object.keys(CATS)].map(c=>`<button aria-pressed="${c===cat}" data-c="${c}"><span>${ICON[c]}</span>${c}</button>`).join('');$('#chips').querySelectorAll('button').forEach(b=>b.onclick=()=>{cat=b.dataset.c;chips();draw()})}
 chips();
 const G=()=>window.Capacitor?.isNativePlatform?.()?window.Capacitor.Plugins.Geolocation:null;
@@ -155,15 +160,12 @@ add(photon(text));if(full)add(places(text))}
 $('#q').oninput=()=>{clearTimeout(timer);seq++;timer=setTimeout(()=>search(true),900)};
 $('#q').onkeydown=e=>{if(e.key==='Enter'){clearTimeout(timer);e.target.blur();search(true)}};
 map.on('click',()=>sug.hidden=true);
-function form(s){open(`<h2>${s.id?'Editar':'Nuevo'} spot</h2>
-<label>Nombre<input id="n" value="${esc(s.name)}"></label>
-<label>Categoría<select id="c">${opts(Object.keys(CATS),s.cat)}</select></label>
-<label>Descripción y notas<textarea id="d">${esc(s.desc)}</textarea></label>
-<label>Valoración<select id="r">${opts(['Sin valorar','1','2','3','4','5'],s.rate)}</select></label>
-<label>Foto<input id="f" type="file" accept="image/*"></label><button class="main" id="ok">Guardar spot</button>`);
-$('#ok').onclick=async()=>{let photo=s.photo;const file=$('#f').files[0];
-if(file){const img=await createImageBitmap(file),k=Math.min(1,700/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);photo=cv.toDataURL('image/jpeg',.7)}
-const n={...s,id:s.id||Date.now(),name:$('#n').value.trim()||'Sin nombre',cat:$('#c').value,desc:$('#d').value,rate:$('#r').value,photo,visits:s.visits||[],created:s.created||Date.now()};
+function form(s){const sel=new Set(s.cat?catsOf(s):[]);let photo=s.photo;
+open(`<h2>${s.id?'Editar':'Nuevo'} spot</h2>${pickers(false)}<label>Nombre<input id="n" value="${esc(s.name)}"></label><label>Categorías (puedes elegir varias)</label><div class="pick">${Object.keys(CATS).map(c=>`<button data-k="${c}" aria-pressed="${sel.has(c)}">${ICON[c]}${c}</button>`).join('')}</div><label>Descripción y notas<textarea id="d">${esc(s.desc)}</textarea></label><label>Valoración<select id="r">${opts(['Sin valorar','1','2','3','4','5'],s.rate)}</select></label><button class="main" id="ok">Guardar spot</button>`);
+const preview=()=>{$('#pre').innerHTML=photo?.startsWith('data:image/')?`<img src="${esc(photo)}" alt="Vista previa">`:''};preview();
+dlg.querySelectorAll('.pk').forEach(i=>i.onchange=async()=>{if(!i.files[0])return;try{photo=(await shrink(i.files[0],700)).toDataURL('image/jpeg',.7);preview()}catch{alert('No se pudo leer la foto.')}});
+dlg.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;sel.has(k)?sel.delete(k):sel.add(k);b.setAttribute('aria-pressed',sel.has(k))});
+$('#ok').onclick=()=>{const cats=sel.size?[...sel]:['Otros'],n={...s,id:s.id||Date.now(),name:$('#n').value.trim()||'Sin nombre',cat:cats[0],cats,desc:$('#d').value,rate:$('#r').value,photo,visits:s.visits||[],created:s.created||Date.now()};
 const i=db.spots.findIndex(x=>x.id===n.id);i<0?db.spots.push(n):db.spots[i]=n;if(save()){$('#hint').hidden=true;draw();list();ficha(n.id)}}}
 map.on('contextmenu',e=>form({lat:e.latlng.lat,lng:e.latlng.lng}));
 const placing=v=>{if(v)following=false;document.body.classList.toggle('placing',v);$('#hint').hidden=v||db.spots.length>0};
@@ -175,23 +177,39 @@ if(!msg.isConnected||!dlg.open)return;map.setView(here,18);form({lat:here[0],lng
 function locate(){const m=$('#locmsg');m.hidden=false;m.textContent='Buscando tu ubicación…';gps().then(p=>{if(!dlg.open&&!document.body.classList.contains('going'))map.setView(p,16);following=true}).catch(()=>m.textContent='No veo tu ubicación. Activa el GPS y toca aquí.')}
 $('#locmsg').onclick=locate;$('#pNo').onclick=()=>placing(false);
 $('#pOk').onclick=()=>{const c=map.getCenter();placing(false);form({lat:c.lat,lng:c.lng})};
-function visit(s){open(`<h2>Registrar visita</h2><p>${esc(s.name)}</p><label>¿Cómo estuvo? (opcional)<textarea id="vn" rows="4"></textarea></label><button class="main" id="vok">Guardar visita</button>`);$('#vok').onclick=()=>{s.visits.push({t:Date.now(),note:$('#vn').value.trim()});save();ficha(s.id)}}
+let idb;
+const openDB=()=>idb||=new Promise((res,rej)=>{const q=indexedDB.open('spotmap-media',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');q.onsuccess=()=>res(q.result);q.onerror=rej});
+async function store(mode,fn){const d=await openDB();return new Promise((res,rej)=>{const t=d.transaction('m',mode),r=fn(t.objectStore('m'));t.oncomplete=()=>res(r.result);t.onerror=t.onabort=rej})}
+const put=(id,b)=>store('readwrite',o=>o.put(b,id)),get=id=>store('readonly',o=>o.get(id)),del=id=>store('readwrite',o=>o.delete(id));
+async function shrink(file,max){const img=await createImageBitmap(file),k=Math.min(1,max/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return cv}
+async function addMedia(v,files){v.media||=[];for(const f of files){const video=f.type.startsWith('video/');if(video&&f.size>50e6){alert('Un video supera los 50 MB y no se guardó.');continue}
+try{const b=video?f:await new Promise(async r=>(await shrink(f,1600)).toBlob(r,'image/jpeg',.8)),id=Date.now()+'-'+Math.random().toString(36).slice(2);await put(id,b);v.media.push({id,type:video?'video':'image'})}catch{alert('No se pudo guardar un archivo. Puede faltar espacio.')}}save()}
+const pickers=(video)=>`<div class="shot"><b>${video?'Fotos y videos':'Foto del lugar'}</b><div class="row"><label>📷 Tomar foto<input class="pk" type="file" accept="image/*" capture="environment"></label>${video?'<label>🎥 Grabar<input class="pk" type="file" accept="video/*" capture="environment"></label>':''}<label>Galería<input class="pk" type="file" accept="${video?'image/*,video/*':'image/*'}" ${video?'multiple':''}></label></div><div id="pre" aria-live="polite"></div></div>`;
+function visit(s){const files=[];open(`<h2>Registrar visita</h2><p>${esc(s.name)}</p>${pickers(true)}<label>¿Cómo estuvo? (opcional)<textarea id="vn" rows="3"></textarea></label><button class="main" id="vok">Guardar visita</button>`);
+dlg.querySelectorAll('.pk').forEach(i=>i.onchange=()=>{files.push(...i.files);$('#pre').textContent=`${files.length} archivo(s) listos`;i.value=''});
+$('#vok').onclick=async()=>{$('#vok').disabled=true;const v={t:Date.now(),note:$('#vn').value.trim(),media:[]};s.visits.push(v);await addMedia(v,files);save();detail(s,v)}}
+function detail(s,v){v.media||=[];open(`<h2>${esc(s.name)}</h2><p>${fecha(v.t)}</p><label>Notas<textarea id="vn" rows="3">${esc(v.note)}</textarea></label><div class="thumbs" id="th"></div>${pickers(true)}<button class="main" id="bk">Volver al spot</button>`);
+const th=$('#th');v.media.forEach(async m=>{const d=document.createElement('div');th.append(d);const b=await get(m.id).catch(()=>null);if(!b){d.textContent='Archivo no disponible';return}const el=document.createElement(m.type==='video'?'video':'img');el.src=URL.createObjectURL(b);if(m.type==='video')el.controls=true;else el.alt='Foto de la visita';
+const x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Quitar');x.onclick=()=>ask('¿Quitar este archivo de la visita?','Quitar',async()=>{v.media=v.media.filter(y=>y!==m);save();await del(m.id);detail(s,v)});d.append(el,x)});
+$('#vn').oninput=e=>{v.note=e.target.value;save()};$('#bk').onclick=()=>ficha(s.id);
+dlg.querySelectorAll('.pk').forEach(i=>i.onchange=async()=>{const f=[...i.files];$('#pre').textContent='Guardando…';await addMedia(v,f);if($('#th')===th)detail(s,v)})}
 function ask(text,label,fn){open(`<h2>¿Seguro?</h2><p>${esc(text)}</p><button class="main" id="yes">${label}</button>`);$('#yes').onclick=fn}
 function ficha(id){const s=db.spots.find(x=>x.id===id),photo=s.photo?.startsWith('data:image/')?s.photo:'';
-open(`<div class="hero" style="${photo?`background-image:url('${esc(photo)}')`:''}"><div><h2>${esc(s.name)}</h2>${esc(s.cat)} · ${+s.rate?'★'.repeat(+s.rate):'Sin valorar'}${here?` · ${(map.distance(here,[s.lat,s.lng])/1000).toFixed(1)} km en línea recta`:''}</div></div>
+open(`<div class="hero" style="${photo?`background-image:url('${esc(photo)}')`:''}"><div><h2>${esc(s.name)}</h2>${esc(catsOf(s).join(', '))} · ${+s.rate?'★'.repeat(+s.rate):'Sin valorar'}${here?` · ${(map.distance(here,[s.lat,s.lng])/1000).toFixed(1)} km en línea recta`:''}</div></div>
 <div class="row"><button class="main" id="nav">Iniciar ruta</button><button id="fav" aria-pressed="${!!s.fav}">${s.fav?'★ Favorito':'☆ Favorito'}</button></div>
 <div class="row tabs"><button data-t="0" aria-selected="true">Resumen</button><button data-t="2">Visitas (${s.visits.length})</button></div>
 <section><div class="box">${esc(s.desc)||'Sin descripción todavía.'}</div><div class="row"><button id="ed">Editar</button><button id="del" class="danger">Eliminar</button></div></section>
-<section hidden><button class="main" id="vis">Registrar visita</button><div class="line">${s.visits.map(v=>`<div class="box">${fecha(v.t)}<br>${esc(v.note)}</div>`).reverse().join('')||'<div class="empty">Aún no registras visitas aquí.</div>'}</div></section>`);
+<section hidden><button class="main" id="vis">Registrar visita</button><div class="line">${s.visits.map((v,i)=>`<button class="box" style="width:100%;text-align:left" data-v="${i}">${fecha(v.t)}<br>${esc(v.note)||'Sin notas'}<br><small>${v.media?.length||0} fotos o videos · ver detalles</small></button>`).reverse().join('')||'<div class="empty">Aún no registras visitas aquí.</div>'}</div></section>`);
+dlg.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>detail(s,s.visits[+b.dataset.v]));
 const T=[...dlg.querySelectorAll('[data-t]')],S=dlg.querySelectorAll('section');T.forEach((b,i)=>b.onclick=()=>T.forEach((x,k)=>{x.setAttribute('aria-selected',k===i);S[k].hidden=k!==i}));
 $('#fav').onclick=()=>{s.fav=!s.fav;save();list();ficha(id)};
 $('#ed').onclick=()=>form(s);
-$('#del').onclick=()=>{ask(`¿Eliminar “${s.name}”? Se borrarán también sus visitas.`,'Eliminar spot',()=>{db.spots=db.spots.filter(x=>x!==s);save();draw();list();dlg.close()})};
+$('#del').onclick=()=>{ask(`¿Eliminar “${s.name}”? Se borrarán también sus visitas.`,'Eliminar spot',()=>{s.visits.forEach(v=>v.media?.forEach(m=>del(m.id).catch(()=>{})));db.spots=db.spots.filter(x=>x!==s);save();draw();list();dlg.close()})};
 $('#vis').onclick=()=>{visit(s)};
 $('#nav').onclick=()=>ir(s.id);
 }
 async function route(a,b,extra=''){const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true&alternatives=3${extra}`)).json();if(j.code!=='Ok')throw 0;const r=j.routes[0];r.all=j.routes;return r}
-function list(){const d=s=>here?map.distance(here,[s.lat,s.lng]):0;$('#list').innerHTML='<h2>Tus spots</h2>'+([...db.spots].sort((a,b)=>!!b.fav-!!a.fav||d(a)-d(b)).map(s=>`<button class="item" onclick="ficha(${+s.id})">${s.photo?.startsWith('data:image/')?`<img loading="lazy" src="${esc(s.photo)}" alt="">`:`<span class="ph" style="background:${CATS[s.cat]||'#7d93a8'};color:#101114">${ICON[s.cat]||ICON.Otros}</span>`}<span><b>${s.fav?'★ ':''}${esc(s.name)}</b><small>${esc(s.cat)}${here?` · ${(d(s)/1000).toFixed(1)} km en línea recta`:''}</small></span></button>`).join('')||`<div class="empty">${ICON.Otros}<p>Todavía no tienes spots guardados. Explora el mapa y crea tu primer lugar.</p><button class="main" onclick="$('#bAdd').click()">Agregar primer spot</button></div>`)}
+function list(){const d=s=>here?map.distance(here,[s.lat,s.lng]):0;$('#list').innerHTML='<h2>Tus spots</h2>'+([...db.spots].sort((a,b)=>!!b.fav-!!a.fav||d(a)-d(b)).map(s=>`<button class="item" onclick="ficha(${+s.id})">${s.photo?.startsWith('data:image/')?`<img loading="lazy" src="${esc(s.photo)}" alt="">`:`<span class="ph" style="background:${CATS[s.cat]||'#7d93a8'};color:#101114">${ICON[s.cat]||ICON.Otros}</span>`}<span><b>${s.fav?'★ ':''}${esc(s.name)}</b><small>${esc(catsOf(s).join(', '))}${here?` · ${(d(s)/1000).toFixed(1)} km en línea recta`:''}</small></span></button>`).join('')||`<div class="empty">${ICON.Otros}<p>Todavía no tienes spots guardados. Explora el mapa y crea tu primer lugar.</p><button class="main" onclick="$('#bAdd').click()">Agregar primer spot</button></div>`)}
 const panel=p=>{$('#sheet').dataset.p=p;$('#bList').toggleAttribute('aria-current',p>0);if(p)list()};
 $('#bList').onclick=()=>panel(1);$('#bMap').onclick=()=>panel(0);
 let y0=null,moved=false;$('#grab').onpointerdown=e=>{y0=e.clientY;moved=false;e.target.setPointerCapture(e.pointerId)};
@@ -217,11 +235,11 @@ dlg.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{db.cars.unshift(...db
 dlg.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{db.cars.splice(b.dataset.i,1);save();cars()});
 finder();
 $('#ca').onclick=()=>{const c={source:found&&$('#cm').value===found.cm?found.source:'ingresado por ti',name:$('#cn').value,Mixto:+$('#cm').value,Ciudad:+$('#cc').value,Carretera:+$('#ch').value,price:+$('#cp').value};if(!c.name||!(c.Mixto>0)||!(c.price>0))return alert('Falta nombre, consumo mixto o precio.');db.cars.push(c);save();cars()};
-$('#exp').onclick=()=>{const P=window.Capacitor?.Plugins;if(window.Capacitor?.isNativePlatform?.()){P.Filesystem.writeFile({path:'spotmap-respaldo.json',data:JSON.stringify(db),directory:'CACHE',encoding:'utf8'}).then(f=>P.Share.share({files:[f.uri]})).catch(()=>alert('No se completó la exportación.'));return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)]));a.download='spotmap-respaldo.json';a.click()};
-$('#imp').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!n.spots||!n.cars||!n.logs)throw 0;if(confirm('Esto reemplaza tus datos actuales.')){db=n;save();draw();cars()}}catch{alert('Archivo no válido.')}}}
+$('#exp').onclick=async()=>{const media=[];for(const s of db.spots)for(const v of s.visits)for(const m of v.media||[]){const b=await get(m.id).catch(()=>null);if(b)media.push({id:m.id,data:await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})})}const dump=JSON.stringify({...db,media});const P=window.Capacitor?.Plugins;if(window.Capacitor?.isNativePlatform?.()){P.Filesystem.writeFile({path:'spotmap-respaldo.json',data:dump,directory:'CACHE',encoding:'utf8'}).then(f=>P.Share.share({files:[f.uri]})).catch(()=>alert('No se completó la exportación.'));return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([dump]));a.download='spotmap-respaldo.json';a.click()};
+$('#imp').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!n.spots||!n.cars||!n.logs)throw 0;if(confirm('Esto reemplaza tus datos actuales.')){for(const m of n.media||[])await put(m.id,await(await fetch(m.data)).blob());delete n.media;db=n;save();draw();cars()}}catch{alert('Archivo no válido.')}}}
 $('#bCar').onclick=cars;
 function log(){const a=db.logs.find(l=>!l.end),min=l=>Math.round(((l.end||Date.now())-l.start)/60000),n=l=>db.spots.filter(s=>s.visits.some(v=>v.t>=l.start&&v.t<=(l.end||Date.now()))).length;
-const items=[...db.logs.filter(l=>l.end).map(l=>({t:l.start,h:`${min(l)} min · ${n(l)} spots visitados<br>${esc(l.note)}`})),...db.spots.filter(s=>s.created).map(s=>({t:s.created,h:`Spot agregado: ${esc(s.name)} (${esc(s.cat)})`}))].sort((x,y)=>y.t-x.t);
+const items=[...db.logs.filter(l=>l.end).map(l=>({t:l.start,h:`${min(l)} min · ${n(l)} spots visitados<br>${esc(l.note)}`})),...db.spots.filter(s=>s.created).map(s=>({t:s.created,h:`Spot agregado: ${esc(s.name)} (${esc(catsOf(s).join(', '))})`}))].sort((x,y)=>y.t-x.t);
 open('<h2>Bitácora</h2>'+(a?`<div class="box live"><b>Panorama en curso</b><br>Desde ${fecha(a.start)} · ${min(a)} min · ${n(a)} spots</div><label>Notas y acompañantes<textarea id="ln">${esc(a.note)}</textarea></label><button class="main" id="end">Finalizar panorama</button>`:'<button class="main" id="go">Comenzar panorama</button>')+
 (items.length?'<div class="line">'+items.map(i=>`<div class="box"><b>${fecha(i.t)}</b><br>${i.h}</div>`).join('')+'</div>':`<div class="empty">${ICON.Miradores}<p>Tus spots y salidas aparecerán aquí.</p></div>`));
 if(a){$('#ln').oninput=e=>{a.note=e.target.value;save()};$('#end').onclick=()=>{a.end=Date.now();save();log()}}
@@ -245,14 +263,15 @@ function prepare(r){const pts=r.geometry.coordinates.map(c=>L.latLng(c[1],c[0]))
 function say(s){const m=s.maneuver,d=m.modifier||'',side=d.includes('left')?'a la izquierda':d.includes('right')?'a la derecha':'';
 if(m.type==='arrive')return['⚑','Llegas a tu destino'];if(m.type==='roundabout'||m.type==='rotary')return['⟳',`En la rotonda, salida ${m.exit||''}`];if(d==='uturn')return['↶','Gira en U'];
 if(!side)return['↑','Sigue derecho'];return[d.includes('left')?'↰':'↱',(d.startsWith('slight')?'Mantente ':'Gira ')+side]}
-let vel=0,compass=false,lastC=0;
+let vel=0,compass=false,lastC=0,soft=null;
 function onCompass(e){let a=e.webkitCompassHeading;if(a==null){if(!e.absolute||e.alpha==null)return;a=360-e.alpha}a=(a+(screen.orientation?.angle||0))%360;compass=true;
-if(!drive||!following||vel>3)return;const d=((a-head)%360+540)%360-180;if(Date.now()-lastC<150||Math.abs(d)<4)return;lastC=Date.now();turn(head+d*.6)}
+if(!drive||!following||vel>3){soft=null;return}if(soft===null)soft=head;soft+=(((a-soft)%360+540)%360-180)*.05;
+const d=((soft-head)%360+540)%360-180;if(Date.now()-lastC<1200||Math.abs(d)<20)return;lastC=Date.now();turn(head+d)}
 addEventListener('deviceorientationabsolute',onCompass);addEventListener('deviceorientation',onCompass);
 function onMove(p){const now=Date.now(),pos=L.latLng(here[0],here[1]);let v=p.coords.speed;
 if((v==null||isNaN(v))&&last&&now>last.t+900&&acc<30)v=pos.distanceTo(last.pos)/((now-last.t)/1000);if(!last||now>last.t+900)last={pos,t:now};
 if(!drive)return;vel=v||0;
-if(following){const moving=v>(compass?3:1.2)&&p.coords.heading!=null&&!isNaN(p.coords.heading);if(moving){turn(p.coords.heading);prev=pos}else if(compass){}else if(!prev)prev=pos;else if(acc<30&&pos.distanceTo(prev)>10){turn(bearing(prev,pos));prev=pos}else turn(head)}
+if(following){const moving=v>(compass?3:1.2)&&p.coords.heading!=null&&!isNaN(p.coords.heading);if(moving){if(Math.abs(((p.coords.heading-head)%360+540)%360-180)>8)turn(p.coords.heading);prev=pos}else if(compass){}else if(!prev)prev=pos;else if(acc<30&&pos.distanceTo(prev)>10){turn(bearing(prev,pos));prev=pos}else turn(head)}
 if(v!=null&&!isNaN(v))$('#speed b').textContent=v<0.5?0:Math.round(v*3.6);
 const R=drive.r;let best=0,dist=1e9;R.pts.forEach((q,i)=>{const d=pos.distanceTo(q);if(d<dist){dist=d;best=i}});
 if(dist>80&&acc<50&&now-drive.asked>20000){reroute();return}
@@ -289,11 +308,13 @@ $('#map').addEventListener('pointerdown',()=>{clearTimeout(back2);if(drive&&foll
 addEventListener('pointerup',()=>{if(drive&&!following)resume()});
 addEventListener('resize',()=>{if(drive&&following)orient(true)});
 map.on('dragstart',()=>{following=false;if(drive)$('#recenter').hidden=false});
-$('#where').onclick=()=>{open('<h2>¿A dónde vamos?</h2>'+(db.spots.map(s=>`<button class="item" onclick="ir(${+s.id})">${ICON[s.cat]||ICON.Otros}<span><b>${esc(s.name)}</b><small>${esc(s.cat)}</small></span></button>`).join('')||'<div class="empty">Primero marca un spot con el botón Agregar.</div>'))};
-function goBack(){if(!$('#sug').hidden)$('#sug').hidden=true;else if(dlg.open)dlg.close();else if(document.body.classList.contains('going'))cancelar();else if(document.body.classList.contains('placing'))placing(false);else if($('#sheet').dataset.p!=='0')panel(0);else if(line)clearRoute();else return false;return true}
-const App=window.Capacitor?.isNativePlatform?.()&&window.Capacitor.Plugins.App;
-if(App)App.addListener('backButton',()=>{if(!goBack())App.exitApp()});
-else{const arm=()=>{if(!history.state?.g)history.pushState({g:1},'')};addEventListener('click',arm,true);addEventListener('popstate',()=>{if(goBack())arm();else history.back()})}
+$('#where').onclick=()=>{open('<h2>¿A dónde vamos?</h2>'+(db.spots.map(s=>`<button class="item" onclick="ir(${+s.id})">${s.photo?.startsWith('data:image/')?`<img src="${esc(s.photo)}" alt="">`:`<span class="ph" data-s="${+s.id}" style="background:${CATS[s.cat]||'#7d93a8'};color:#101114">${ICON[s.cat]||ICON.Otros}</span>`}<span><b>${esc(s.name)}</b><small>${esc(catsOf(s).join(', '))}</small></span></button>`).join('')||'<div class="empty">Primero marca un spot con el botón Agregar.</div>'));
+dlg.querySelectorAll('[data-s]').forEach(async el=>{const m=db.spots.find(x=>x.id===+el.dataset.s)?.visits.flatMap(v=>v.media||[]).find(m=>m.type==='image'),b=m&&await get(m.id).catch(()=>null);if(b){const i=new Image();i.alt='';i.src=URL.createObjectURL(b);el.replaceWith(i)}})};
+function swipe(el,scroller,close,base){let y=null,d=0;
+el.addEventListener('touchstart',e=>{d=0;y=scroller.scrollTop<=0&&!e.target.closest('input,textarea,select,video,#grab')?e.touches[0].clientY:null},{passive:true});
+el.addEventListener('touchmove',e=>{if(y===null)return;d=e.touches[0].clientY-y;if(d<=8)return;e.preventDefault();el.style.transition='none';el.style.transform=`translateY(calc(${base()} + ${d}px))`},{passive:false});
+el.addEventListener('touchend',()=>{if(y===null)return;y=null;el.style.transition=el.style.transform='';if(d>90)close()})}
+swipe(dlg,dlg,()=>dlg.close(),()=>'0px');swipe($('#sheet'),$('#list'),()=>panel(0),()=>$('#sheet').dataset.p==='1'?'52%':'0px');$('#sx').onclick=()=>panel(0);
 draw();placing(false);locate();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 navigator.storage?.persist?.();
