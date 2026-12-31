@@ -36,4 +36,3 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk spotmap.apk
           gh release create "apk-${{ github.run_number }}-${{ github.run_attempt }}" spotmap.apk --title "SPOTMAP ${{ github.run_number }}" --notes "APK de prueba"
-
