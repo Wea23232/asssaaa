@@ -75,6 +75,8 @@ dialog.closing{transform:translateY(100%);opacity:0;transition:transform .22s ea
 #trip .more,#trip:not(.open) .more{display:block;max-height:0;opacity:0;overflow:hidden;transition:max-height .3s ease,opacity .3s}#trip.open .more{max-height:260px;opacity:1}
 #turn{animation:drop .3s}#speed,#recenter,.going #bGps{animation:fade .35s}@keyframes drop{from{transform:translateY(-100%)}}@keyframes fade{from{opacity:0}}
 #map.turned{transition:transform .25s linear}.driving .leaflet-marker-icon:has(.me){transition:transform .9s linear}
+.opt{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;margin-bottom:6px}.opt[aria-pressed=true]{border:2px solid var(--c)}.opt small{display:block;color:var(--mu)}
+.done{text-align:center;padding:30px 0 8px}.done h2{font-size:38px;margin-bottom:8px}.done .i{width:64px;height:64px;color:var(--c)}
 </style></head><body>
 <header><div class="bar"><img src="icon-192.png" alt="SPOTMAP"><input id="q" placeholder="Buscar lugar o dirección" aria-label="Buscar" enterkeyhint="search"></div><div id="sug" hidden></div><div id="chips"></div></header>
 <div id="map"></div>
@@ -134,9 +136,10 @@ $('#bGps').onclick=()=>gps().then(p=>{following=true;map.setView(p,following?17:
 let found_pin=null,seq=0,timer;
 const sug=$('#sug'),refP=()=>here||[map.getCenter().lat,map.getCenter().lng];
 function pick(p){sug.hidden=true;$('#q').blur();following=false;if(found_pin)found_pin.remove();
-const d=document.createElement('div');d.innerHTML=`<b>${esc(p.name)}</b><br><button>Ir aquí</button> <button>Guardar spot</button>`;const[go,keep]=d.querySelectorAll('button');go.onclick=()=>{map.closePopup();ir(p)};keep.onclick=()=>{map.closePopup();form({...p})};
+const d=document.createElement('div');d.innerHTML=`<b>${esc(p.name)}</b><br><button>Ir aquí</button> <button>Guardar spot</button> <button>Quitar</button>`;const[go,keep,drop]=d.querySelectorAll('button');go.onclick=()=>{map.closePopup();ir(p)};drop.onclick=cancelar;keep.onclick=()=>{found_pin.remove();form({...p})};
 map.setView([p.lat,p.lng],17);found_pin=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',iconSize:[36,36],iconAnchor:[18,43],html:`<div class="pin" style="background:#22D3EE"><b>${ICON.Otros}</b></div>`})}).addTo(map).bindPopup(d,{offset:[0,-36]}).openPopup()}
-function paintSug(list,text,busy){const ref=refP(),seen=[];list=list.filter(p=>{p.d=map.distance(ref,[p.lat,p.lng]);if(seen.some(q=>q.name===p.name&&map.distance([q.lat,q.lng],[p.lat,p.lng])<80))return false;seen.push(p);return true}).sort((a,b)=>a.d-b.d).slice(0,15);
+const norm=t=>String(t||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),hit=(p,q)=>p.poi||norm(p.name).includes(norm(q))?1:0;
+function paintSug(list,text,busy){const ref=refP(),seen=[];list=list.filter(p=>{p.d=map.distance(ref,[p.lat,p.lng]);if(seen.some(q=>q.name===p.name&&map.distance([q.lat,q.lng],[p.lat,p.lng])<80))return false;seen.push(p);return true}).sort((a,b)=>hit(b,text)-hit(a,text)||a.d-b.d).slice(0,15);
 sug.hidden=false;sug.innerHTML=list.map((p,i)=>`<button class="item" data-r="${i}"><span><b>${esc(p.name)}</b><small>${(p.d/1000).toFixed(1)} km · ${esc(p.addr)}</small></span></button>`).join('')+`<p>${busy?'Buscando…':list.length?'':'Sin resultados en el mapa abierto.'}</p><button class="item" id="gmq">Buscar “${esc(text)}” en Google Maps</button>`;
 sug.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>pick({lat:list[b.dataset.r].lat,lng:list[b.dataset.r].lng,name:list[b.dataset.r].name}));
 $('#gmq').onclick=()=>window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text)}`)}
@@ -144,12 +147,12 @@ async function photon(text){const r=refP(),j=await(await fetch(`https://photon.k
 return j.features.filter(f=>f.properties.countrycode==='CL').map(f=>{const p=f.properties,street=[p.street,p.housenumber].filter(Boolean).join(' ');return{name:p.name||street||p.city,addr:[street,p.district,p.city].filter(Boolean).join(', '),lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]}})}
 async function places(text){const r=refP(),x=text.replace(/[^\p{L}\p{N} ]/gu,''),a=`(around:30000,${r[0]},${r[1]})`;if(!x)return[];
 const j=await(await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:`[out:json][timeout:15];(nwr["name"~"${x}",i]${a};nwr["brand"~"${x}",i]${a};);out center 30;`})})).json();
-return j.elements.map(e=>{const t=e.tags,c=e.center||e;return{name:t.name||t.brand,addr:[[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' '),t['addr:city']].filter(Boolean).join(', '),lat:c.lat,lng:c.lon}})}
+return j.elements.map(e=>{const t=e.tags,c=e.center||e;return{poi:true,name:t.name||t.brand,addr:[[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' '),t['addr:city']].filter(Boolean).join(', '),lat:c.lat,lng:c.lon}})}
 async function search(full){const text=$('#q').value.trim(),n=++seq;if(text.length<3){sug.hidden=true;return}
 let list=[],left=full?2:1;paintSug(list,text,true);
 const add=job=>job.then(r=>list=list.concat(r)).catch(()=>{}).finally(()=>{left--;if(n===seq)paintSug(list,text,left>0)});
 add(photon(text));if(full)add(places(text))}
-$('#q').oninput=()=>{clearTimeout(timer);seq++;timer=setTimeout(()=>search(false),400)};
+$('#q').oninput=()=>{clearTimeout(timer);seq++;timer=setTimeout(()=>search(true),900)};
 $('#q').onkeydown=e=>{if(e.key==='Enter'){clearTimeout(timer);e.target.blur();search(true)}};
 map.on('click',()=>sug.hidden=true);
 function form(s){open(`<h2>${s.id?'Editar':'Nuevo'} spot</h2>
@@ -172,32 +175,22 @@ if(!msg.isConnected||!dlg.open)return;map.setView(here,18);form({lat:here[0],lng
 function locate(){const m=$('#locmsg');m.hidden=false;m.textContent='Buscando tu ubicación…';gps().then(p=>{if(!dlg.open&&!document.body.classList.contains('going'))map.setView(p,16);following=true}).catch(()=>m.textContent='No veo tu ubicación. Activa el GPS y toca aquí.')}
 $('#locmsg').onclick=locate;$('#pNo').onclick=()=>placing(false);
 $('#pOk').onclick=()=>{const c=map.getCenter();placing(false);form({lat:c.lat,lng:c.lng})};
+function visit(s){open(`<h2>Registrar visita</h2><p>${esc(s.name)}</p><label>¿Cómo estuvo? (opcional)<textarea id="vn" rows="4"></textarea></label><button class="main" id="vok">Guardar visita</button>`);$('#vok').onclick=()=>{s.visits.push({t:Date.now(),note:$('#vn').value.trim()});save();ficha(s.id)}}
+function ask(text,label,fn){open(`<h2>¿Seguro?</h2><p>${esc(text)}</p><button class="main" id="yes">${label}</button>`);$('#yes').onclick=fn}
 function ficha(id){const s=db.spots.find(x=>x.id===id),photo=s.photo?.startsWith('data:image/')?s.photo:'';
 open(`<div class="hero" style="${photo?`background-image:url('${esc(photo)}')`:''}"><div><h2>${esc(s.name)}</h2>${esc(s.cat)} · ${+s.rate?'★'.repeat(+s.rate):'Sin valorar'}${here?` · ${(map.distance(here,[s.lat,s.lng])/1000).toFixed(1)} km en línea recta`:''}</div></div>
 <div class="row"><button class="main" id="nav">Iniciar ruta</button><button id="fav" aria-pressed="${!!s.fav}">${s.fav?'★ Favorito':'☆ Favorito'}</button></div>
-<div class="row tabs"><button data-t="0" aria-selected="true">Resumen</button><button data-t="1">SPOTFUEL</button><button data-t="2">Visitas (${s.visits.length})</button></div>
+<div class="row tabs"><button data-t="0" aria-selected="true">Resumen</button><button data-t="2">Visitas (${s.visits.length})</button></div>
 <section><div class="box">${esc(s.desc)||'Sin descripción todavía.'}</div><div class="row"><button id="ed">Editar</button><button id="del" class="danger">Eliminar</button></div></section>
-<section hidden><select id="mode" aria-label="Tipo de conducción">${opts(['Mixto','Ciudad','Carretera'])}</select><button class="main" id="calc">¿Cuánto me cuesta llegar?</button><div id="res" aria-live="polite"></div></section>
 <section hidden><button class="main" id="vis">Registrar visita</button><div class="line">${s.visits.map(v=>`<div class="box">${fecha(v.t)}<br>${esc(v.note)}</div>`).reverse().join('')||'<div class="empty">Aún no registras visitas aquí.</div>'}</div></section>`);
 const T=[...dlg.querySelectorAll('[data-t]')],S=dlg.querySelectorAll('section');T.forEach((b,i)=>b.onclick=()=>T.forEach((x,k)=>{x.setAttribute('aria-selected',k===i);S[k].hidden=k!==i}));
 $('#fav').onclick=()=>{s.fav=!s.fav;save();list();ficha(id)};
 $('#ed').onclick=()=>form(s);
-$('#del').onclick=()=>{if(confirm('¿Eliminar este spot?')){db.spots=db.spots.filter(x=>x!==s);save();draw();list();dlg.close()}};
-$('#vis').onclick=()=>{const note=prompt('Nota de la visita (opcional)');if(note!==null){s.visits.push({t:Date.now(),note});save();ficha(id)}};
+$('#del').onclick=()=>{ask(`¿Eliminar “${s.name}”? Se borrarán también sus visitas.`,'Eliminar spot',()=>{db.spots=db.spots.filter(x=>x!==s);save();draw();list();dlg.close()})};
+$('#vis').onclick=()=>{visit(s)};
 $('#nav').onclick=()=>ir(s.id);
-$('#calc').onclick=()=>cost(s)}
-async function route(a,b){const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true`)).json();if(j.code!=='Ok')throw 0;return j.routes[0]}
-async function cost(s){const out=$('#res');if(!db.cars.length){out.innerHTML='<div class="empty">Agrega tu vehículo para calcular.<button class="main" onclick="cars()">Agregar vehículo</button></div>';return}
-out.textContent='Calculando ruta…';let from;try{from=await gps()}catch(e){out.textContent=gpsError(e);return}
-try{const to=[s.lat,s.lng],a=await route(from,to),b=await route(to,from),mode=$('#mode').value,km=a.distance/1000,total=(a.distance+b.distance)/1000;
-clearRoute();line=L.geoJSON(a.geometry,{style:{color:'#22D3EE',weight:5}}).addTo(map);$('#cancel').hidden=false;
-const rows=db.cars.map(c=>{const used=+c[mode]?mode:'Mixto',kml=+c[used];return{c,used,kml,l:km/kml,one:km/kml*c.price,two:total/kml*c.price}}),max=Math.max(...rows.map(r=>r.one)),min=Math.min(...rows.map(r=>r.one));
-const show=i=>{const r=rows[i];out.innerHTML=`<select id="car" aria-label="Vehículo">${rows.map((x,k)=>`<option value="${k}" ${k===i?'selected':''}>${esc(x.c.name)}</option>`).join('')}</select>
-<div class="grid">${[['Costo de ida',plata(r.one)],['Ida y vuelta',plata(r.two)],['Distancia',km.toFixed(1)+' km'],['Tiempo',Math.round(a.duration/60)+' min'],['Litros (ida)',r.l.toFixed(2)],['Consumo',r.kml+' km/L'],['Precio por litro',plata(r.c.price)]].map(x=>`<div>${x[0]}<b>${x[1]}</b></div>`).join('')}</div>
-<p><small>Consumo ${r.used}: ${esc(r.c.source||'ingresado por ti')}. Estimación; el real puede variar.</small></p>${rows.length>1?'<h3>Comparación (ida)</h3>'+rows.map(x=>`${esc(x.c.name)}: ${plata(x.one)}<div class="cmp ${x.one===min?'best':''}" style="width:${x.one/max*100}%"></div>`).join(''):''}`;
-out.insertAdjacentHTML('beforeend','<button id="cx" class="danger" style="width:100%">Cancelar ruta</button>');$('#cx').onclick=()=>{clearRoute();out.innerHTML=''};
-$('#car').onchange=e=>show(+e.target.value)};show(0)}
-catch{out.textContent='No se pudo obtener la ruta. Intenta de nuevo.'}}
+}
+async function route(a,b,extra=''){const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true&alternatives=3${extra}`)).json();if(j.code!=='Ok')throw 0;const r=j.routes[0];r.all=j.routes;return r}
 function list(){const d=s=>here?map.distance(here,[s.lat,s.lng]):0;$('#list').innerHTML='<h2>Tus spots</h2>'+([...db.spots].sort((a,b)=>!!b.fav-!!a.fav||d(a)-d(b)).map(s=>`<button class="item" onclick="ficha(${+s.id})">${s.photo?.startsWith('data:image/')?`<img loading="lazy" src="${esc(s.photo)}" alt="">`:`<span class="ph" style="background:${CATS[s.cat]||'#7d93a8'};color:#101114">${ICON[s.cat]||ICON.Otros}</span>`}<span><b>${s.fav?'★ ':''}${esc(s.name)}</b><small>${esc(s.cat)}${here?` · ${(d(s)/1000).toFixed(1)} km en línea recta`:''}</small></span></button>`).join('')||`<div class="empty">${ICON.Otros}<p>Todavía no tienes spots guardados. Explora el mapa y crea tu primer lugar.</p><button class="main" onclick="$('#bAdd').click()">Agregar primer spot</button></div>`)}
 const panel=p=>{$('#sheet').dataset.p=p;$('#bList').toggleAttribute('aria-current',p>0);if(p)list()};
 $('#bList').onclick=()=>panel(1);$('#bMap').onclick=()=>panel(0);
@@ -245,7 +238,9 @@ map.invalidateSize({pan:false,animate:false});if(on){map.setView(here,17,{animat
 function clearRoute(){if(line)line.remove();line=null;$('#cancel').hidden=true}
 function salir(){orient(false);$('#recenter').hidden=true;tripN++;drive=null;following=false;document.body.classList.remove('going','driving');['turn','speed','recenter'].forEach(i=>$('#'+i).hidden=true);const t=$('#trip');if(!t.hidden){t.classList.add('out');setTimeout(()=>{if(t.classList.contains('out')){t.hidden=true;t.classList.remove('out')}},260)}lock?.release().catch(()=>{});lock=null;clearRoute()}
 const hora=sec=>new Date(Date.now()+sec*1000).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'});
-function paintRoute(r){clearRoute();line=L.featureGroup([L.geoJSON(r.geometry,{style:{color:'#0e5f73',weight:13}}),L.geoJSON(r.geometry,{style:{color:'#22D3EE',weight:7}})]).addTo(map)}
+function paintRoute(r,others=[],choose){clearRoute();const l=[];others.forEach((o,i)=>{if(o!==r)l.push(L.geoJSON(o.geometry,{style:{color:'#8a8f9c',weight:8,opacity:.85}}).on('click',()=>choose?.(i)))});l.push(L.geoJSON(r.geometry,{style:{color:'#0e5f73',weight:13}}),L.geoJSON(r.geometry,{style:{color:'#22D3EE',weight:7}}));line=L.featureGroup(l).addTo(map)}
+function cancelar(){salir();found_pin?.remove();found_pin=null}
+function arrive(d){cancelar();const s=db.spots.find(x=>x.id===d.id);open(`<div class="done">${ICON.Especiales}<h2>¡Llegaste!</h2><p>Pásalo la raja en ${esc(d.name)}.</p></div>${s?'<button class="main" id="av">Registrar visita</button>':''}`);if(s)$('#av').onclick=()=>visit(s)}
 function prepare(r){const pts=r.geometry.coordinates.map(c=>L.latLng(c[1],c[0])),cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+pts[i-1].distanceTo(pts[i]));let d=0;const steps=r.legs[0].steps.map(s=>{const x={at:d,s};d+=s.distance;return x});return{pts,cum,steps,total:cum[cum.length-1],time:r.duration}}
 function say(s){const m=s.maneuver,d=m.modifier||'',side=d.includes('left')?'a la izquierda':d.includes('right')?'a la derecha':'';
 if(m.type==='arrive')return['⚑','Llegas a tu destino'];if(m.type==='roundabout'||m.type==='rotary')return['⟳',`En la rotonda, salida ${m.exit||''}`];if(d==='uturn')return['↶','Gira en U'];
@@ -262,29 +257,32 @@ if(v!=null&&!isNaN(v))$('#speed b').textContent=v<0.5?0:Math.round(v*3.6);
 const R=drive.r;let best=0,dist=1e9;R.pts.forEach((q,i)=>{const d=pos.distanceTo(q);if(d<dist){dist=d;best=i}});
 if(dist>80&&acc<50&&now-drive.asked>20000){reroute();return}
 const done=R.cum[best],left=Math.max(0,R.total-done),sec=R.time*left/(R.total||1),next=R.steps.find(x=>x.at>done+8),m=next?Math.round(next.at-done):Math.round(left);
-if(left<30&&dist<50){$('#turn').innerHTML='<b>⚑</b><div>Llegaste<span>'+esc(drive.name)+'</span></div>'}else if(next){const[a,t]=say(next.s);$('#turn').innerHTML=`<b>${a}</b><div>${m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m'} · ${t}<span>${esc(next.s.name||'')}</span></div>`}
+if(left<30&&dist<50&&acc<50){arrive(drive);return}if(next){const[a,t]=say(next.s);$('#turn').innerHTML=`<b>${a}</b><div>${m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m'} · ${t}<span>${esc(next.s.name||'')}</span></div>`}
 const e=$('#eta');if(e)e.innerHTML=`${hora(sec)}<small>${Math.ceil(sec/60)} min · ${(left/1000).toFixed(1)} km${drive.cost?' · '+drive.cost:''}</small>`}
-async function reroute(){const d=drive;d.asked=Date.now();try{const r=await route(here,d.to);if(drive!==d)return;d.r=prepare(r);paintRoute(r);if(last)onMove({coords:{speed:null}})}catch{}}
+async function reroute(){const d=drive;d.asked=Date.now();try{const hd=Math.round((head+360)%360),r=await route(here,d.to,vel>3?`&bearings=${hd},60;`:'');if(drive!==d)return;d.r=prepare(r);paintRoute(r);if(last)onMove({coords:{speed:null}})}catch{}}
 function handle(box){const g=box.querySelector('#grip'),m=box.querySelector('.more');let y=null,h0=0,swiped=false;
 g.onpointerdown=e=>{y=e.clientY;h0=m.offsetHeight;swiped=false;g.setPointerCapture(e.pointerId)};
 g.onpointermove=e=>{if(y===null||Math.abs(e.clientY-y)<6)return;m.style.transition='none';m.style.opacity=1;m.style.maxHeight=Math.max(0,h0+y-e.clientY)+'px'};
 g.onpointerup=g.onpointercancel=e=>{const d=e.clientY-y;y=null;m.removeAttribute('style');if(Math.abs(d)>30){swiped=true;box.classList.toggle('open',d<0)}};g.onclick=()=>{if(!swiped)box.classList.toggle('open')}}
 async function ir(id){const s=typeof id==='object'?id:db.spots.find(x=>x.id===id);salir();const n=tripN,box=$('#trip');dlg.close();panel(0);document.body.classList.add('going');box.hidden=false;box.className='';
-const exit='<button style="width:100%" onclick="salir()">Cancelar ruta</button>';box.innerHTML='<p>Calculando ruta…</p>'+exit;
+const exit='<button style="width:100%" onclick="cancelar()">Cancelar ruta</button>';box.innerHTML='<p>Calculando ruta…</p>'+exit;
 let from;try{from=await gps()}catch(e){if(n===tripN)box.innerHTML=`<p>${esc(gpsError(e))}</p>`+exit;return}
 let r,back;try{[r,back]=await Promise.all([route(from,[s.lat,s.lng]),route([s.lat,s.lng],from)])}catch{if(n===tripN)box.innerHTML='<p>No se pudo calcular la ruta. Revisa tu conexión.</p>'+exit;return}
-if(n!==tripN)return;paintRoute(r);map.fitBounds(line.getBounds(),{paddingTopLeft:[30,60],paddingBottomRight:[30,380]});
-let car=0,round=false,cost='',mode='Mixto';
-const show=()=>{const c=db.cars[car],km=(r.distance+(round?back.distance:0))/1000,sec=r.duration+(round?back.duration:0),kml=c?+c[mode]||+c.Mixto:0,l=c?km/kml:0;cost=c?plata(l*c.price):'';
-box.innerHTML=`<h2>${esc(s.name)}</h2><p>Llegas aprox. ${hora(r.duration)}</p><div class="row seg">${['Mixto','Ciudad','Carretera'].map(x=>`<button data-m="${x}" aria-pressed="${x===mode}">${x}</button>`).join('')}</div><div class="row seg"><button id="t1" aria-pressed="${!round}">Solo ida</button><button id="t2" aria-pressed="${round}">Ida y vuelta</button></div><div class="grid"><div>Tiempo<b>${Math.round(sec/60)} min</b></div><div>Distancia<b>${km.toFixed(1)} km</b></div><div>Bencina<b>${cost||'?'}</b></div></div>${c?`<p>${l.toFixed(2)} L a ${kml} km/L (${+c[mode]?mode:'Mixto'}) y ${plata(c.price)}/L. Aproximado.</p><select id="tc" aria-label="Vehículo">${db.cars.map((x,i)=>`<option value="${i}" ${i===car?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'<p>Agrega tu vehículo para ver el costo.</p><button id="addc">Agregar vehículo</button>'}<button class="main" id="start">Ir ahora</button>${exit}`;
-box.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;show()});
+if(n!==tripN)return;
+let pickR=0,car=0,round=false,cost='',mode='Mixto';const opts_=r.all;
+const fit=()=>map.fitBounds(line.getBounds(),{paddingTopLeft:[30,60],paddingBottomRight:[30,400]});
+const show=()=>{r=opts_[pickR];paintRoute(r,opts_,i=>{pickR=i;show()});const c=db.cars[car],kml=c?+c[mode]||+c.Mixto:0,dist=x=>x.distance+(round?back.distance:0),price=x=>plata(dist(x)/1000/kml*c.price),km=dist(r)/1000,sec=r.duration+(round?back.duration:0);cost=c?price(r):'';
+const via=x=>x.legs[0].steps.reduce((m,s)=>s.name&&s.distance>m.distance?s:m,{distance:0,name:''}).name;
+box.innerHTML=`<h2>${esc(s.name)}</h2><p>Llegas aprox. ${hora(r.duration)}</p>${opts_.map((x,i)=>`<button class="opt" data-o="${i}" aria-pressed="${i===pickR}"><span><b>${Math.round(x.duration/60)} min · ${(x.distance/1000).toFixed(1)} km</b><small>${via(x)?'Por '+esc(via(x)):'Ruta '+(i+1)}</small></span><b>${c?plata(x.distance/1000/kml*c.price):''}</b></button>`).join('')}${opts_.length<2?'<p><small>Solo encontré una ruta razonable para este destino.</small></p>':''}
+<div class="row seg"><button id="t1" aria-pressed="${!round}">Solo ida</button><button id="t2" aria-pressed="${round}">Ida y vuelta</button></div><div class="row seg">${['Mixto','Ciudad','Carretera'].map(x=>`<button data-m="${x}" aria-pressed="${x===mode}">${x}</button>`).join('')}</div>${c?`<div class="grid"><div>Bencina<b>${cost}</b></div><div>${round?'Total':'Distancia'}<b>${km.toFixed(1)} km</b></div></div><p><small>${(km/kml).toFixed(2)} L a ${kml} km/L, ${plata(c.price)}/L · ${Math.round(sec/60)} min</small></p><select id="tc" aria-label="Vehículo">${db.cars.map((x,i)=>`<option value="${i}" ${i===car?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'<p>Agrega tu vehículo para ver el costo.</p><button id="addc">Agregar vehículo</button>'}<button class="main" id="start">Ir ahora</button>${exit}`;
+box.querySelectorAll('[data-o]').forEach(x=>x.onclick=()=>{pickR=+x.dataset.o;show()});box.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{mode=x.dataset.m;show()});
 $('#t1').onclick=()=>{round=false;show()};$('#t2').onclick=()=>{round=true;show()};
-if(c)$('#tc').onchange=e=>{car=+e.target.value;show()};else $('#addc').onclick=()=>{salir();cars()};$('#start').onclick=start};
-const start=()=>{window.DeviceOrientationEvent?.requestPermission?.().catch(()=>{});drive={r:prepare(r),to:[s.lat,s.lng],name:s.name,asked:Date.now(),cost:cost&&cost+(round?' ida y vuelta':'')};document.body.classList.add('driving');paintRoute(r);
-box.innerHTML=`<button id="grip" aria-label="Ver más o menos"></button><div class="eta" id="eta"></div><div class="more"><p>Destino: ${esc(s.name)}</p><div class="row"><button id="waze">Waze (con voz)</button><button id="gm">Google Maps</button></div><button class="danger" style="width:100%;margin-top:8px" onclick="salir()">Detener viaje</button></div>`;
+if(c)$('#tc').onchange=e=>{car=+e.target.value;show()};else $('#addc').onclick=()=>{cancelar();cars()};$('#start').onclick=start};
+const start=()=>{window.DeviceOrientationEvent?.requestPermission?.().catch(()=>{});drive={id:s.id,r:prepare(r),to:[s.lat,s.lng],name:s.name,asked:Date.now(),cost:cost&&cost+(round?' ida y vuelta':'')};document.body.classList.add('driving');paintRoute(r);
+box.innerHTML=`<button id="grip" aria-label="Ver más o menos"></button><div class="eta" id="eta"></div><div class="more"><p>Destino: ${esc(s.name)}</p><div class="row"><button id="waze">Waze (con voz)</button><button id="gm">Google Maps</button></div><button class="danger" style="width:100%;margin-top:8px" onclick="cancelar()">Detener viaje</button></div>`;
 handle(box);$('#turn').hidden=$('#speed').hidden=false;$('#waze').onclick=()=>window.open(`https://waze.com/ul?ll=${+s.lat},${+s.lng}&navigate=yes`);$('#gm').onclick=()=>window.open(`https://www.google.com/maps/dir/?api=1&destination=${+s.lat},${+s.lng}`);
 following=true;last=null;prev=null;head=drive.r.pts.length>1?bearing(drive.r.pts[0],drive.r.pts[1]):0;orient(true);onMove({coords:{speed:0}});navigator.wakeLock?.request('screen').then(x=>lock=x).catch(()=>{})};
-show()}
+show();fit()}
 $('#recenter').onclick=()=>{following=true;$('#recenter').hidden=true;orient(true)};
 let back2=null;const resume=()=>{clearTimeout(back2);back2=setTimeout(()=>{if(drive&&!following)$('#recenter').click()},10000)};
 $('#map').addEventListener('pointerdown',()=>{clearTimeout(back2);if(drive&&following){following=false;orient(false);$('#recenter').hidden=false}},true);
@@ -292,7 +290,7 @@ addEventListener('pointerup',()=>{if(drive&&!following)resume()});
 addEventListener('resize',()=>{if(drive&&following)orient(true)});
 map.on('dragstart',()=>{following=false;if(drive)$('#recenter').hidden=false});
 $('#where').onclick=()=>{open('<h2>¿A dónde vamos?</h2>'+(db.spots.map(s=>`<button class="item" onclick="ir(${+s.id})">${ICON[s.cat]||ICON.Otros}<span><b>${esc(s.name)}</b><small>${esc(s.cat)}</small></span></button>`).join('')||'<div class="empty">Primero marca un spot con el botón Agregar.</div>'))};
-function goBack(){if(!$('#sug').hidden)$('#sug').hidden=true;else if(dlg.open)dlg.close();else if(document.body.classList.contains('going'))salir();else if(document.body.classList.contains('placing'))placing(false);else if($('#sheet').dataset.p!=='0')panel(0);else if(line)clearRoute();else return false;return true}
+function goBack(){if(!$('#sug').hidden)$('#sug').hidden=true;else if(dlg.open)dlg.close();else if(document.body.classList.contains('going'))cancelar();else if(document.body.classList.contains('placing'))placing(false);else if($('#sheet').dataset.p!=='0')panel(0);else if(line)clearRoute();else return false;return true}
 const App=window.Capacitor?.isNativePlatform?.()&&window.Capacitor.Plugins.App;
 if(App)App.addListener('backButton',()=>{if(!goBack())App.exitApp()});
 else{const arm=()=>{if(!history.state?.g)history.pushState({g:1},'')};addEventListener('click',arm,true);addEventListener('popstate',()=>{if(goBack())arm();else history.back()})}
