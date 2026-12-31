@@ -59,6 +59,15 @@ header .bar,#chips button,.fab,nav,#where,#trip,#locmsg{background:var(--s1);col
 #q{color:var(--tx)}nav button{color:var(--mu)}nav .main,#chips button[aria-pressed=true],#trip .main{color:#0d0a14}#bGps{color:var(--c)}
 #trip select,#trip button,#trip .grid div{background:var(--s2);color:var(--tx)}#trip .grid b{color:var(--tx)}#trip .main{background:var(--p);color:#0d0a14}
 #cancel{position:fixed;z-index:998;left:12px;bottom:calc(160px + env(safe-area-inset-bottom));background:var(--s1);color:var(--bad);font-weight:800;border-radius:99px;padding:0 18px}.going #cancel,.placing #cancel{display:none}
+#bGps svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8}
+#trip{max-height:75dvh;overflow-y:auto}#trip .main{color:#fff!important}#trip .seg [aria-pressed=true]{background:var(--c);color:#06222a;font-weight:800}
+#turn{position:fixed;z-index:1003;left:0;right:0;top:0;background:#08090b;padding:calc(12px + env(safe-area-inset-top)) 18px 14px;display:flex;gap:16px;align-items:center;font-size:20px}#turn b{font-size:42px;line-height:1}#turn span{color:var(--c);font-weight:800;display:block}
+#speed{position:fixed;z-index:1001;left:12px;bottom:calc(118px + env(safe-area-inset-bottom));width:74px;height:74px;border-radius:50%;background:#101114;border:3px solid var(--p);text-align:center;padding-top:10px;font-size:11px;color:var(--mu)}#speed b{display:block;font-size:28px;line-height:1;color:var(--tx)}
+#recenter{position:fixed;z-index:1001;right:12px;bottom:calc(122px + env(safe-area-inset-bottom));border-radius:99px;background:#101114;color:var(--c);font-weight:800}
+.driving #bGps{display:none}#grip{width:100%;background:none!important;border:0;padding:0;min-height:26px;touch-action:none}#grip::after{content:"";display:block;width:44px;height:5px;border-radius:5px;background:var(--mu);margin:auto}
+#trip .eta{text-align:center;font-size:30px;font-weight:800;line-height:1.1}#trip .eta small{display:block;font-size:15px;color:var(--mu)}#trip:not(.open) .more{display:none}
+#map.turned{transition:transform .5s linear}#map.turned .leaflet-marker-icon>div:not(.me){rotate:var(--r,0deg)}
+#credit{position:fixed;z-index:1000;right:6px;bottom:calc(98px + env(safe-area-inset-bottom));font-size:10px;background:#101114cc;color:var(--mu);padding:2px 6px;border-radius:6px}
 </style></head><body>
 <header><div class="bar"><img src="icon-192.png" alt="SPOTMAP"><input id="q" placeholder="Buscar lugar o dirección" aria-label="Buscar" enterkeyhint="search"></div><div id="chips"></div></header>
 <div id="map"></div>
@@ -66,6 +75,10 @@ header .bar,#chips button,.fab,nav,#where,#trip,#locmsg{background:var(--s1);col
 <section id="trip" hidden aria-live="polite"></section>
 <button id="locmsg">Buscando tu ubicación…</button>
 <button id="cancel" hidden onclick="clearRoute()">✕ Cancelar ruta</button>
+<div id="turn" hidden></div>
+<div id="speed" hidden><b>0</b>km/h</div>
+<button id="recenter" hidden>▲ Centrar</button>
+<div id="credit" hidden>OpenFreeMap © OpenStreetMap</div>
 <div id="cross"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.5 7-12a7 7 0 10-14 0c0 5.500 7 12 7 12zM12 8v4M10 10h4"/></svg></div>
 <div id="place">Mueve el mapa hasta dejar el pin sobre el lugar<button class="main" id="pOk">Guardar aquí</button><button id="pNo">Cancelar</button></div>
 <div id="hint" hidden>Toca <b>Agregar</b> para guardar tu primer spot.</div>
@@ -104,7 +117,7 @@ let watching=false;
 let following=false,acc=null,ring=null;
 function setHere(p){here=[p.coords.latitude,p.coords.longitude];acc=Math.round(p.coords.accuracy);$('#locmsg').hidden=true;
 if(ring)ring.setLatLng(here).setRadius(acc);else ring=L.circle(here,{radius:acc,color:'#8B5CF6',weight:1,fillOpacity:.12,interactive:false}).addTo(map);if(me)me.setLatLng(here);else me=L.marker(here,{zIndexOffset:1000,icon:L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div class="me"><i></i></div>'})}).addTo(map);
-const a=p.coords.heading;if(a!=null&&!isNaN(a))me.getElement().firstChild.style.transform=`rotate(${a}deg)`;if(following)map.setView(here,17)}
+const a=p.coords.heading;if(a!=null&&!isNaN(a))me.getElement().firstChild.style.transform=`rotate(${a}deg)`;if(following)map.setView(here,17);onMove(p)}
 async function getPos(high,age=30000){const o={enableHighAccuracy:high,timeout:high?15000:25000,maximumAge:age};if(G())return G().getCurrentPosition(o);return new Promise((s,f)=>navigator.geolocation.getCurrentPosition(s,f,o))}
 async function gps(){if(G())await G().requestPermissions();let p;try{p=await getPos(true)}catch{p=await getPos(false)}setHere(p);
 if(!watching){watching=true;const cb=x=>{if(x)setHere(x)};G()?G().watchPosition({enableHighAccuracy:true},cb):navigator.geolocation.watchPosition(cb,()=>{},{enableHighAccuracy:true})}return here}
@@ -154,7 +167,7 @@ $('#del').onclick=()=>{if(confirm('¿Eliminar este spot?')){db.spots=db.spots.fi
 $('#vis').onclick=()=>{const note=prompt('Nota de la visita (opcional)');if(note!==null){s.visits.push({t:Date.now(),note});save();ficha(id)}};
 $('#nav').onclick=()=>ir(s.id);
 $('#calc').onclick=()=>cost(s)}
-async function route(a,b){const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson`)).json();if(j.code!=='Ok')throw 0;return j.routes[0]}
+async function route(a,b){const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true`)).json();if(j.code!=='Ok')throw 0;return j.routes[0]}
 async function cost(s){const out=$('#res');if(!db.cars.length){out.innerHTML='<div class="empty">Agrega tu vehículo para calcular.<button class="main" onclick="cars()">Agregar vehículo</button></div>';return}
 out.textContent='Calculando ruta…';let from;try{from=await gps()}catch(e){out.textContent=gpsError(e);return}
 try{const to=[s.lat,s.lng],a=await route(from,to),b=await route(to,from),mode=$('#mode').value,km=a.distance/1000,total=(a.distance+b.distance)/1000;
@@ -202,23 +215,53 @@ open('<h2>Bitácora</h2>'+(a?`<div class="box live"><b>Panorama en curso</b><br>
 if(a){$('#ln').oninput=e=>{a.note=e.target.value;save()};$('#end').onclick=()=>{a.end=Date.now();save();log()}}
 else $('#go').onclick=()=>{db.logs.push({start:Date.now(),note:''});save();log()}}
 $('#bLog').onclick=log;
-let tripN=0;
+let tripN=0,drive=null,lock=null,last=null;
+let ang=0,head=0,prev=null;
+const bearing=(a,b)=>{const r=Math.PI/180,x=(b.lng-a.lng)*r,p=a.lat*r,q=b.lat*r;return Math.atan2(Math.sin(x)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(x))/r};
+function turn(deg){head=deg;const m=$('#map');ang+=((-deg-ang)%360+540)%360-180;m.style.transform=`rotate(${ang}deg)`;m.style.setProperty('--r',-ang+'deg');const a=me?.getElement()?.firstChild;if(a)a.style.transform=`rotate(${deg}deg)`}
+function orient(on){const m=$('#map');m.classList.toggle('turned',on);$('#credit').hidden=!on;
+if(on){const W=innerWidth,y=innerHeight*.65,D=Math.ceil(2*Math.hypot(W/2,y));Object.assign(m.style,{inset:'auto',width:D+'px',height:D+'px',left:(W-D)/2+'px',top:y-D/2+'px'});map.dragging.disable();map.touchZoom.disable()}
+else{m.removeAttribute('style');ang=0;map.dragging.enable();map.touchZoom.enable()}
+map.invalidateSize({pan:false,animate:false});if(on){map.setView(here,17,{animate:false});turn(head)}}
 function clearRoute(){if(line)line.remove();line=null;$('#cancel').hidden=true}
-function salir(){tripN++;following=false;document.body.classList.remove('going');$('#trip').hidden=true;clearRoute()}
-async function ir(id){const s=typeof id==='object'?id:db.spots.find(x=>x.id===id),n=++tripN,box=$('#trip');dlg.close();panel(0);following=false;document.body.classList.add('going');box.hidden=false;clearRoute();
-const exit='<button style="width:100%" onclick="salir()">Cancelar ruta</button>';box.innerHTML='<p>Buscando tu ubicación y la ruta…</p>'+exit;
+function salir(){orient(false);$('#recenter').hidden=true;tripN++;drive=null;following=false;document.body.classList.remove('going','driving');['trip','turn','speed','recenter'].forEach(i=>$('#'+i).hidden=true);lock?.release().catch(()=>{});lock=null;clearRoute()}
+const hora=sec=>new Date(Date.now()+sec*1000).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'});
+function paintRoute(r){clearRoute();line=L.featureGroup([L.geoJSON(r.geometry,{style:{color:'#0e5f73',weight:13}}),L.geoJSON(r.geometry,{style:{color:'#22D3EE',weight:7}})]).addTo(map)}
+function prepare(r){const pts=r.geometry.coordinates.map(c=>L.latLng(c[1],c[0])),cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+pts[i-1].distanceTo(pts[i]));let d=0;const steps=r.legs[0].steps.map(s=>{const x={at:d,s};d+=s.distance;return x});return{pts,cum,steps,total:cum[cum.length-1],time:r.duration}}
+function say(s){const m=s.maneuver,d=m.modifier||'',side=d.includes('left')?'a la izquierda':d.includes('right')?'a la derecha':'';
+if(m.type==='arrive')return['⚑','Llegas a tu destino'];if(m.type==='roundabout'||m.type==='rotary')return['⟳',`En la rotonda, salida ${m.exit||''}`];if(d==='uturn')return['↶','Gira en U'];
+if(!side)return['↑','Sigue derecho'];return[d.includes('left')?'↰':'↱',(d.startsWith('slight')?'Mantente ':'Gira ')+side]}
+function onMove(p){const now=Date.now(),pos=L.latLng(here[0],here[1]);let v=p.coords.speed;
+if((v==null||isNaN(v))&&last&&now>last.t+900&&acc<30)v=pos.distanceTo(last.pos)/((now-last.t)/1000);if(!last||now>last.t+900)last={pos,t:now};
+if(!drive)return;
+if(following){const moving=v>1.2&&p.coords.heading!=null&&!isNaN(p.coords.heading);if(moving){turn(p.coords.heading);prev=pos}else if(!prev)prev=pos;else if(acc<30&&pos.distanceTo(prev)>10){turn(bearing(prev,pos));prev=pos}else turn(head)}
+if(v!=null&&!isNaN(v))$('#speed b').textContent=v<0.5?0:Math.round(v*3.6);
+const R=drive.r;let best=0,dist=1e9;R.pts.forEach((q,i)=>{const d=pos.distanceTo(q);if(d<dist){dist=d;best=i}});
+if(dist>80&&acc<50&&now-drive.asked>20000){reroute();return}
+const done=R.cum[best],left=Math.max(0,R.total-done),sec=R.time*left/(R.total||1),next=R.steps.find(x=>x.at>done+8),m=next?Math.round(next.at-done):Math.round(left);
+if(left<30&&dist<50){$('#turn').innerHTML='<b>⚑</b><div>Llegaste<span>'+esc(drive.name)+'</span></div>'}else if(next){const[a,t]=say(next.s);$('#turn').innerHTML=`<b>${a}</b><div>${m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m'} · ${t}<span>${esc(next.s.name||'')}</span></div>`}
+const e=$('#eta');if(e)e.innerHTML=`${hora(sec)}<small>${Math.ceil(sec/60)} min · ${(left/1000).toFixed(1)} km${drive.cost?' · '+drive.cost:''}</small>`}
+async function reroute(){const d=drive;d.asked=Date.now();try{const r=await route(here,d.to);if(drive!==d)return;d.r=prepare(r);paintRoute(r);if(last)onMove({coords:{speed:null}})}catch{}}
+function handle(box){const g=box.querySelector('#grip');let y=null,swiped=false;g.onpointerdown=e=>{y=e.clientY;swiped=false;g.setPointerCapture(e.pointerId)};g.onpointerup=e=>{const d=e.clientY-y;if(Math.abs(d)>30){swiped=true;box.classList.toggle('open',d<0)}};g.onclick=()=>{if(!swiped)box.classList.toggle('open')}}
+async function ir(id){const s=typeof id==='object'?id:db.spots.find(x=>x.id===id);salir();const n=tripN,box=$('#trip');dlg.close();panel(0);document.body.classList.add('going');box.hidden=false;box.className='';
+const exit='<button style="width:100%" onclick="salir()">Cancelar ruta</button>';box.innerHTML='<p>Calculando ruta…</p>'+exit;
 let from;try{from=await gps()}catch(e){if(n===tripN)box.innerHTML=`<p>${esc(gpsError(e))}</p>`+exit;return}
-try{const r=await route(from,[s.lat,s.lng]),back=await route([s.lat,s.lng],from);if(n!==tripN)return;const km=r.distance/1000,min=Math.round(r.duration/60);
-line=L.featureGroup([L.geoJSON(r.geometry,{style:{color:'#3b1d80',weight:11}}),L.geoJSON(r.geometry,{style:{color:'#8B5CF6',weight:6}})]).addTo(map);map.fitBounds(line.getBounds(),{paddingTopLeft:[30,70],paddingBottomRight:[30,330]});
-let car=0;const show=()=>{const c=db.cars[car],l=c?km/c.Mixto:0;
-box.innerHTML=`<h2>${esc(s.name)}</h2><p>Llegas aprox. a las ${new Date(Date.now()+r.duration*1000).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}, sin contar el tráfico</p><div class="grid"><div>Tiempo<b>${min} min</b></div><div>Distancia<b>${km.toFixed(1)} km</b></div><div>Bencina<b>${c?plata(l*c.price):'?'}</b></div></div>${c?`<p>${l.toFixed(2)} L a ${+c.Mixto} km/L y ${plata(c.price)}/L. Costo de ida: ${plata(l*c.price)}. Ida y vuelta: ${plata((r.distance+back.distance)/1000/c.Mixto*c.price)}. Aproximado.</p><select id="tc" aria-label="Vehículo">${db.cars.map((x,i)=>`<option value="${i}" ${i===car?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'<p>Agrega tu vehículo en Perfil para ver el costo.</p><button id="addc">Agregar vehículo</button>'}
-<button class="main" id="start">Comenzar viaje</button><div class="row"><button id="waze">Guiar con Waze</button><button id="gm">Google Maps</button><button onclick="salir()">Cancelar ruta</button></div>`;
-if(c)$('#tc').onchange=e=>{car=+e.target.value;show()};else $('#addc').onclick=()=>{salir();cars()};
-$('#start').onclick=()=>{following=true;map.setView(here,17)};
-$('#waze').onclick=()=>window.open(`https://waze.com/ul?ll=${+s.lat},${+s.lng}&navigate=yes`);
-$('#gm').onclick=()=>window.open(`https://www.google.com/maps/dir/?api=1&destination=${+s.lat},${+s.lng}`)};show()}
-catch{if(n===tripN)box.innerHTML='<p>No se pudo calcular la ruta. Revisa tu conexión.</p>'+exit}}
-map.on('dragstart',()=>following=false);
+let r,back;try{[r,back]=await Promise.all([route(from,[s.lat,s.lng]),route([s.lat,s.lng],from)])}catch{if(n===tripN)box.innerHTML='<p>No se pudo calcular la ruta. Revisa tu conexión.</p>'+exit;return}
+if(n!==tripN)return;paintRoute(r);map.fitBounds(line.getBounds(),{paddingTopLeft:[30,60],paddingBottomRight:[30,380]});
+let car=0,round=false,cost='';
+const show=()=>{const c=db.cars[car],km=(r.distance+(round?back.distance:0))/1000,sec=r.duration+(round?back.duration:0),l=c?km/c.Mixto:0;cost=c?plata(l*c.price):'';
+box.innerHTML=`<h2>${esc(s.name)}</h2><p>Llegas aprox. ${hora(r.duration)}, sin tráfico</p><div class="row seg"><button id="t1" aria-pressed="${!round}">Solo ida</button><button id="t2" aria-pressed="${round}">Ida y vuelta</button></div><div class="grid"><div>Tiempo<b>${Math.round(sec/60)} min</b></div><div>Distancia<b>${km.toFixed(1)} km</b></div><div>Bencina<b>${cost||'?'}</b></div></div>${c?`<p>${l.toFixed(2)} L a ${+c.Mixto} km/L y ${plata(c.price)}/L. Aproximado.</p><select id="tc" aria-label="Vehículo">${db.cars.map((x,i)=>`<option value="${i}" ${i===car?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'<p>Agrega tu vehículo para ver el costo.</p><button id="addc">Agregar vehículo</button>'}<button class="main" id="start">Ir ahora</button>${exit}`;
+$('#t1').onclick=()=>{round=false;show()};$('#t2').onclick=()=>{round=true;show()};
+if(c)$('#tc').onchange=e=>{car=+e.target.value;show()};else $('#addc').onclick=()=>{salir();cars()};$('#start').onclick=start};
+const start=()=>{drive={r:prepare(r),to:[s.lat,s.lng],name:s.name,asked:Date.now(),cost:cost&&cost+(round?' ida y vuelta':'')};document.body.classList.add('driving');paintRoute(r);
+box.innerHTML=`<button id="grip" aria-label="Ver más o menos"></button><div class="eta" id="eta"></div><div class="more"><p>Destino: ${esc(s.name)}</p><div class="row"><button id="waze">Waze (con voz)</button><button id="gm">Google Maps</button></div><button class="danger" style="width:100%;margin-top:8px" onclick="salir()">Detener viaje</button></div>`;
+handle(box);$('#turn').hidden=$('#speed').hidden=false;$('#waze').onclick=()=>window.open(`https://waze.com/ul?ll=${+s.lat},${+s.lng}&navigate=yes`);$('#gm').onclick=()=>window.open(`https://www.google.com/maps/dir/?api=1&destination=${+s.lat},${+s.lng}`);
+following=true;last=null;prev=null;head=drive.r.pts.length>1?bearing(drive.r.pts[0],drive.r.pts[1]):0;orient(true);onMove({coords:{speed:0}});navigator.wakeLock?.request('screen').then(x=>lock=x).catch(()=>{})};
+show()}
+$('#recenter').onclick=()=>{following=true;$('#recenter').hidden=true;orient(true)};
+$('#map').addEventListener('pointerdown',()=>{if(drive&&following){following=false;orient(false);$('#recenter').hidden=false}},true);
+addEventListener('resize',()=>{if(drive&&following)orient(true)});
+map.on('dragstart',()=>{following=false;if(drive)$('#recenter').hidden=false});
 $('#where').onclick=()=>{open('<h2>¿A dónde vamos?</h2>'+(db.spots.map(s=>`<button class="item" onclick="ir(${+s.id})">${ICON[s.cat]||ICON.Otros}<span><b>${esc(s.name)}</b><small>${esc(s.cat)}</small></span></button>`).join('')||'<div class="empty">Primero marca un spot con el botón Agregar.</div>'))};
 function goBack(){if(dlg.open)dlg.close();else if(document.body.classList.contains('going'))salir();else if(document.body.classList.contains('placing'))placing(false);else if($('#sheet').dataset.p!=='0')panel(0);else if(line)clearRoute();else return false;return true}
 const App=window.Capacitor?.isNativePlatform?.()&&window.Capacitor.Plugins.App;
